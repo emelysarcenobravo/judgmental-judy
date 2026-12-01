@@ -7,6 +7,12 @@ from collections import defaultdict
 
 from budget import CATEGORIES, month_expenses, month_range, month_summary
 from judy.persona import CATEGORY_LABELS, clean, money
+from judy.memory import (
+    create_commitment,
+    get_open_commitments,
+    update_commitment_status,
+    save_habit_memory,
+)
 
 MONTH_PROPERTY = {"type": "string", "description": "Month as YYYY-MM, e.g. 2026-10"}
 
@@ -44,6 +50,63 @@ TOOLS = [
             "type": "object",
             "properties": {"month": MONTH_PROPERTY},
             "required": ["month"],
+            "additionalProperties": False,
+        },
+    },
+        {
+        "name": "create_commitment",
+        "description": "Save something the user promises or intends to do. Use when they make a clear commitment.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "description": {"type": "string"},
+                "due_date": {"type": ["string", "null"]}
+            },
+            "required": ["description", "due_date"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "get_open_commitments",
+        "description": "Retrieve the user's outstanding commitments.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {},
+            "required": [],
+            "additionalProperties": False,
+        },
+    },
+        {
+        "name": "update_commitment_status",
+        "description": "Mark a commitment as open, completed, or abandoned.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "commitment_id": {"type": "integer"},
+                "status": {
+                    "type": "string",
+                    "enum": ["open", "completed", "abandoned"]
+                }
+            },
+            "required": ["commitment_id", "status"],
+            "additionalProperties": False,
+        },
+    },
+    {
+        "name": "save_habit_memory",
+        "description": "Save or update an observed recurring habit, with supporting description and confidence.",
+        "strict": True,
+        "input_schema": {
+            "type": "object",
+            "properties": {
+                "habit": {"type": "string"},
+                "description": {"type": "string"},
+                "confidence": {"type": "number"}
+            },
+            "required": ["habit", "description", "confidence"],
             "additionalProperties": False,
         },
     },
@@ -94,6 +157,38 @@ def run_tool(db, user_id, name, args):
         }
     elif name == "find_repeat_purchases":
         result = {"repeats": repeat_purchases(month_expenses(db, user_id, months))}
+    elif name == "create_commitment":
+        commitment_id = create_commitment(
+            db,
+            user_id,
+            args["description"],
+            args["due_date"]
+        )
+        result = {"commitment_id": commitment_id, "saved": True}
+
+    elif name == "get_open_commitments":
+        result = {"commitments": get_open_commitments(db, user_id)}
+
+    elif name == "update_commitment_status":
+        updated = update_commitment_status(
+            db,
+            user_id,
+            args["commitment_id"],
+            args["status"]
+        )
+        result = {"updated": updated}
+
+    elif name == "save_habit_memory":
+        memory_id = save_habit_memory(
+            db,
+            user_id,
+            args["habit"],
+            args["description"],
+            args["confidence"]
+        )
+        result = {"memory_id": memory_id, "saved": True}
+
     else:
         raise ValueError(f"unknown tool {name}")
+
     return json.dumps(result)

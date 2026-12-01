@@ -8,6 +8,7 @@ import JudyCard from '../components/JudyCard'
 import JudyChat from '../components/JudyChat'
 import SummaryCards from '../components/SummaryCards'
 import { monthLabel, shiftMonth, thisMonth } from '../money'
+import Commitments from '../components/Commitments'
 
 // The logged-in home page. First visit: set up a budget. After that: the month's
 // numbers, Judy's take and chat, adding and deleting expenses, and the spending breakdown.
@@ -135,6 +136,7 @@ export default function Dashboard({ user, onLogout }) {
         {budget && !editing && data && (
           <div className={`flex flex-col gap-8 transition-opacity ${showingCurrent ? '' : 'opacity-60'}`}>
             <JudyCard month={month} version={version} />
+            <Commitments />
             <SummaryCards summary={data.summary} />
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div className="flex flex-col gap-6">

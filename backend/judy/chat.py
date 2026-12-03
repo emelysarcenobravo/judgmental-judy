@@ -9,9 +9,7 @@ import json
 import os
 import time
 import hashlib                                  # add
-import json
-import os
-import time
+
 from collections import OrderedDict, defaultdict, deque   # add OrderedDict
 from collections import defaultdict, deque
 from functools import wraps
@@ -24,6 +22,17 @@ from db import get_db
 from judy.context import build_judy_inputs
 from judy.persona import LEVELS, build_system_prompt
 from judy.tools import TOOLS, run_tool
+from judy.memory import (
+    get_open_commitments,
+    get_habit_memories,
+    create_commitment,
+    update_commitment_status,
+    save_habit_memory,
+    save_chat_message,
+    get_recent_chat_messages,
+    is_reflection_due,
+    mark_reflection_complete,
+)
 
 judy = Blueprint("judy", __name__, url_prefix="/api")
 
@@ -105,6 +114,35 @@ def clean_messages(raw):
     return messages, None
 
 
+def build_memory_context(db, user_id):
+    """Give Judy relevant long-term memories for this user."""
+
+    commitments = get_open_commitments(db, user_id)
+    habits = get_habit_memories(db, user_id)
+
+    lines = ["LONG-TERM MEMORY:"]
+
+    if commitments:
+        lines.append("\nOPEN COMMITMENTS:")
+        for item in commitments:
+            lines.append(f"- {item['description']}")
+            if item.get("due_date"):
+                lines.append(f"  Due date: {item['due_date']}")
+    else:
+        lines.append("\nNo open commitments.")
+
+    if habits:
+        lines.append("\nOBSERVED HABITS:")
+        for item in habits:
+            lines.append(
+                f"- {item['habit']}: {item['description']} "
+                f"(confidence: {item['confidence']})"
+            )
+    else:
+        lines.append("\nNo observed habits yet.")
+
+    return "\n".join(lines)
+
 def ask_judy(db, user_id, messages, system, use_tools=True):
     """Run the conversation through Claude, letting it call tools until it has an answer.
     Returns {reply, tools_used}. Anthropic API errors are left for the caller."""
@@ -178,6 +216,89 @@ def write_card(system):
     card["tip"] = card["tip"].removeprefix("Tip:").strip()  # the UI adds its own "Tip:" label
     return card
 
+REFLECTION_SCHEMA = {
+    "type": "object",
+    "properties": {
+        "habits": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "properties": {
+                    "habit": {"type": "string"},
+                    "description": {"type": "string"},
+                    "confidence": {"type": "number"},
+                },
+                "required": ["habit", "description", "confidence"],
+                "additionalProperties": False,
+            },
+        },
+    },
+    "required": ["habits"],
+    "additionalProperties": False,
+}
+
+
+def reflect_on_conversations(db, user_id):
+    """Analyze recent conversations and extract recurring financial habits."""
+
+    messages = get_recent_chat_messages(db, user_id)
+
+    user_messages = [
+        message for message in messages
+        if message["role"] == "user"
+    ]
+
+    if not user_messages:
+        return
+
+    transcript = "\n".join(
+        f"{message['role']}: {message['content']}"
+        for message in messages
+    )
+
+    response = get_client().messages.create(
+        model=MODEL,
+        max_tokens=2000,
+        system=(
+            "You are analyzing conversations for long-term financial habits. "
+            "Identify only meaningful recurring patterns supported by the "
+            "conversation. Do not treat one-time events as habits. "
+            "Do not invent facts or confuse Judy's statements with the user's "
+            "behavior. Return at most 5 useful habits. "
+            "Confidence must be between 0 and 1. "
+            "If there are no meaningful patterns, return an empty habits list."
+        ),
+        messages=[{
+            "role": "user",
+            "content": transcript,
+        }],
+        output_config={
+            "effort": "low",
+            "format": {
+                "type": "json_schema",
+                "schema": REFLECTION_SCHEMA,
+            },
+        },
+    )
+
+    if response.stop_reason == "refusal":
+        return
+
+    result = json.loads(
+        next(b.text for b in response.content if b.type == "text")
+    )
+
+    for habit in result["habits"][:5]:
+        save_habit_memory(
+            db,
+            user_id,
+            habit["habit"],
+            habit["description"],
+            habit["confidence"],
+        )
+
+    mark_reflection_complete(db, user_id)
+
 
 def claude_endpoint(kind, limit = True):
     """Shared checks for Judy's endpoints: API key, rate limit, and friendly Claude errors."""
@@ -230,11 +351,38 @@ def chat():
     if error:
         return error
 
-    result = ask_judy(get_db(), session["user_id"], messages, build_system_prompt(profile, summary))
+    db = get_db()
+    user_id = session["user_id"]
+
+    system = build_system_prompt(profile, summary)
+
+    memory_context = build_memory_context(db, user_id)
+
+    system += "\n\n" + memory_context
+
+    result = ask_judy(db, user_id, messages, system)
+
     if not result["reply"]:
         return {"error": "Judy had nothing to say. Try again."}, 502
-    return {"reply": result["reply"], "tools_used": result["tools_used"], **level_fields(summary)}
 
+    # Save only the new user message and Judy's response.
+    save_chat_message(
+        db, user_id, messages[-1]["role"], messages[-1]["content"]
+    )
+
+    save_chat_message(
+        db, user_id, "assistant", result["reply"]
+    )
+
+        # Run weekly reflection when it is due.
+    if is_reflection_due(db, user_id):
+        reflect_on_conversations(db, user_id)
+
+    return {
+        "reply": result["reply"],
+        "tools_used": result["tools_used"],
+        **level_fields(summary)
+    }
 
 @judy.get("/commentary")
 @login_required
@@ -244,7 +392,12 @@ def commentary():
     if error:
         return error
     system = build_system_prompt(profile, summary)
+
+    memory_context = build_memory_context(get_db(), session["user_id"])
+    system += "\n\n" + memory_context
+
     key, card = cached_card(session["user_id"], system)
+    
     if card is None:
         if rate_limited(session["user_id"], "commentary"):
             return {"error": "Judy needs a breather. Try again in a few minutes."}, 429
@@ -252,3 +405,39 @@ def commentary():
         if card is not REFUSAL_CARD:
             remember_card(key, card)
     return {**card, **level_fields(summary)}
+
+
+@judy.get("/commitments")
+@login_required
+def commitments():
+    db = get_db()
+    user_id = session["user_id"]
+
+    return {
+        "commitments": get_open_commitments(db, user_id)
+    }
+
+
+@judy.patch("/commitments/<int:commitment_id>")
+@login_required
+def update_commitment(commitment_id):
+    data = request.get_json(silent=True) or {}
+    status = data.get("status")
+
+    if status not in ("completed", "abandoned"):
+        return {"error": "Status must be completed or abandoned"}, 400
+
+    db = get_db()
+    user_id = session["user_id"]
+
+    updated = update_commitment_status(
+        db,
+        user_id,
+        commitment_id,
+        status
+    )
+
+    if not updated:
+        return {"error": "Commitment not found"}, 404
+
+    return {"updated": True, "status": status}

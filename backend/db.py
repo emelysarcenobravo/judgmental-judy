@@ -37,7 +37,51 @@ CREATE TABLE IF NOT EXISTS expenses (
     spent_on      TEXT NOT NULL,
     created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
-CREATE INDEX IF NOT EXISTS expenses_user_date ON expenses (user_id, spent_on);
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id          INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id     INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role        TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content     TEXT NOT NULL,
+    created_at  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE INDEX IF NOT EXISTS chat_messages_user_date
+ON chat_messages (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS commitments (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id       INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    description   TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'open'
+                  CHECK (status IN ('open', 'completed', 'abandoned')),
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    completed_at  TEXT,
+    due_date      TEXT
+);
+
+CREATE INDEX IF NOT EXISTS commitments_user_status
+ON commitments (user_id, status);
+
+CREATE TABLE IF NOT EXISTS habit_memories (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id         INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    habit           TEXT NOT NULL,
+    description     TEXT NOT NULL DEFAULT '',
+    confidence      REAL NOT NULL DEFAULT 0.5,
+    first_observed  TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_observed   TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    active          BOOLEAN NOT NULL DEFAULT TRUE,
+    UNIQUE (user_id, habit)
+);
+
+CREATE INDEX IF NOT EXISTS habit_memories_user
+ON habit_memories (user_id);
+
+CREATE TABLE IF NOT EXISTS memory_reflections (
+    user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    last_reflected_at TEXT
+);
 
 """
 
@@ -70,6 +114,52 @@ CREATE TABLE IF NOT EXISTS expenses (
     spent_on      DATE NOT NULL,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS chat_messages (
+    id          BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id     BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    role        TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
+    content     TEXT NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS chat_messages_user_date
+ON chat_messages (user_id, created_at);
+
+CREATE TABLE IF NOT EXISTS commitments (
+    id            BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id       BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    description   TEXT NOT NULL,
+    status        TEXT NOT NULL DEFAULT 'open'
+                  CHECK (status IN ('open', 'completed', 'abandoned')),
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    completed_at  TIMESTAMPTZ,
+    due_date      DATE
+);
+
+CREATE INDEX IF NOT EXISTS commitments_user_status
+ON commitments (user_id, status);
+
+CREATE TABLE IF NOT EXISTS habit_memories (
+    id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    user_id         BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    habit           TEXT NOT NULL,
+    description     TEXT NOT NULL DEFAULT '',
+    confidence      DOUBLE PRECISION NOT NULL DEFAULT 0.5,
+    first_observed  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_observed   TIMESTAMPTZ NOT NULL DEFAULT now(),
+    active          BOOLEAN NOT NULL DEFAULT TRUE,
+    UNIQUE (user_id, habit)
+);
+
+CREATE INDEX IF NOT EXISTS habit_memories_user
+ON habit_memories (user_id);
+
+CREATE TABLE IF NOT EXISTS memory_reflections (
+    user_id BIGINT PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    last_reflected_at TIMESTAMPTZ
+);
+
 CREATE INDEX IF NOT EXISTS expenses_user_date ON expenses (user_id, spent_on);
 """
 

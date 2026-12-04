@@ -9,6 +9,7 @@ budget = Blueprint("budget", __name__, url_prefix="/api")
 
 CATEGORIES = ["food", "shopping", "entertainment", "subscriptions", "transportation", "other"]
 MAX_CENTS = 100_000_000  # $1,000,000: anything bigger is a typo
+MAX_BATCH = 50  # most expenses one "Save changes" may add
 
 
 def valid_cents(value, allow_zero=True):
@@ -104,34 +105,68 @@ def list_expenses():
     return {"expenses": month_expenses(get_db(), session["user_id"], months)}
 
 
-@budget.post("/expenses")
-@login_required
-def add_expense():
-    data = request.get_json(silent=True) or {}
+def check_expense(data):
+    """Validate one expense from the request body. Returns (clean values, error message)."""
+    if not isinstance(data, dict):
+        return None, "Each expense needs an amount, category and date"
     amount = data.get("amount_cents")
     category = data.get("category")
     note = (data.get("note") or "").strip()
     spent_on = data.get("spent_on") or date.today().isoformat()
 
     if not valid_cents(amount, allow_zero=False):
-        return {"error": "Enter an amount greater than $0"}, 400
+        return None, "Enter an amount greater than $0"
     if category not in CATEGORIES:
-        return {"error": "Pick a category"}, 400
+        return None, "Pick a category"
     if len(note) > 120:
-        return {"error": "Keep the note under 120 characters"}, 400
+        return None, "Keep the note under 120 characters"
     try:
         date.fromisoformat(spent_on)
     except (TypeError, ValueError):
-        return {"error": "Pick a valid date"}, 400
+        return None, "Pick a valid date"
+    return (amount, category, note, spent_on), None
+
+
+INSERT_EXPENSE = (
+    "INSERT INTO expenses (user_id, amount_cents, category, note, spent_on) "
+    "VALUES (?, ?, ?, ?, ?) RETURNING id, amount_cents, category, note, spent_on"
+)
+
+
+@budget.post("/expenses")
+@login_required
+def add_expense():
+    values, error = check_expense(request.get_json(silent=True) or {})
+    if error:
+        return {"error": error}, 400
 
     db = get_db()
-    row = db.execute(
-        "INSERT INTO expenses (user_id, amount_cents, category, note, spent_on) "
-        "VALUES (?, ?, ?, ?, ?) RETURNING id, amount_cents, category, note, spent_on",
-        (session["user_id"], amount, category, note, spent_on),
-    ).fetchone()
+    row = db.execute(INSERT_EXPENSE, (session["user_id"], *values)).fetchone()
     db.commit()
     return {"expense": public_expense(row)}, 201
+
+
+@budget.post("/expenses/batch")
+@login_required
+def add_expenses_batch():
+    """Save several expenses at once. All are checked first, so either every one is saved or none."""
+    items = (request.get_json(silent=True) or {}).get("expenses")
+    if not isinstance(items, list) or not items:
+        return {"error": "Add at least one expense"}, 400
+    if len(items) > MAX_BATCH:
+        return {"error": f"Add at most {MAX_BATCH} expenses at a time"}, 400
+
+    checked = []
+    for number, item in enumerate(items, start=1):
+        values, error = check_expense(item)
+        if error:
+            return {"error": f"Expense {number}: {error}"}, 400
+        checked.append(values)
+
+    db = get_db()
+    saved = [db.execute(INSERT_EXPENSE, (session["user_id"], *values)).fetchone() for values in checked]
+    db.commit()
+    return {"expenses": [public_expense(row) for row in saved]}, 201
 
 
 @budget.delete("/expenses/<int:expense_id>")

@@ -2,11 +2,15 @@
 
 **An AI budget advisor that gets more judgmental as your fun money runs out.**
 
+![Demo: Overdrawn Omar (judgment 5/5) adds a $6.50 boba and Judy's card escalates, then he asks Judy whether he spent more than last month and she looks it up with a tool. Comfortable Casey (judgment 1/5) adds the same boba and Judy stays gentle.](docs/judy-demo.gif)
+
 Judy is a full-stack budgeting app with a Claude-powered agent at its core. She looks up your real spending with tools, roasts your choices at a judgment level set by your actual budget, and always ends with a useful tip. An automated evaluation suite measures her accuracy, tone and safety.
 
 **Goal:** help users become more aware of their spending, make informed budgeting decisions, and build healthier financial habits, with a little judgment along the way.
 
 **Try it:** open [judgmental-judy.vercel.app](https://judgmental-judy.vercel.app) and click one of the five demo accounts, from Comfortable Casey (judgment 1/5) to Overdrawn Omar (5/5), to watch Judy get louder as the money runs out. No sign-up needed.
+
+**Slides:** [presentation deck](https://docs.google.com/presentation/d/1iBQlB79tPFJHStVFpl90R4fgsyKx43FY430S35KwjD4/edit?usp=sharing)
 
 Built for CSC 603/803 — Generative AI at San Francisco State University. Currently in development.
 

@@ -24,6 +24,12 @@ def current_user():
     return get_db().execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
 
 
+def record_login(db, user_id):
+    """Stamp users.last_login_at with the current time (UTC)."""
+    db.execute("UPDATE users SET last_login_at = CURRENT_TIMESTAMP WHERE id = ?", (user_id,))
+    db.commit()
+
+
 def login_required(view):
     """Use on any route that needs a logged-in user: @login_required"""
     @wraps(view)
@@ -59,6 +65,7 @@ def signup():
         db.rollback()
         return {"error": "An account with that email already exists"}, 409
 
+    record_login(db, row["id"])
     session.clear()
     session["user_id"] = row["id"]
     return {"user": public_user(current_user())}, 201
@@ -70,11 +77,13 @@ def login():
     email = (data.get("email") or "").strip().lower()
     password = data.get("password") or ""
 
-    user = get_db().execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    db = get_db()
+    user = db.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
     # Same message either way, so the form doesn't reveal which emails have accounts.
     if user is None or not check_password_hash(user["password_hash"], password):
         return {"error": "Incorrect email or password"}, 401
 
+    record_login(db, user["id"])
     session.clear()
     session["user_id"] = user["id"]
     return {"user": public_user(user)}
@@ -86,7 +95,9 @@ def demo():
     name = (request.get_json(silent=True) or {}).get("profile")
     if name not in list_profiles():
         return {"error": "Unknown demo profile"}, 400
-    user = get_demo_user(get_db(), name)
+    db = get_db()
+    user = get_demo_user(db, name)
+    record_login(db, user["id"])
     session.clear()
     session["user_id"] = user["id"]
     return {"user": public_user(user)}

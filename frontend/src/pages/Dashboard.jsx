@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { api } from '../api'
+import AddExpenseForm from '../components/AddExpenseForm'
 import BudgetForm from '../components/BudgetForm'
 import CategoryChart from '../components/CategoryChart'
 import ExpenseForm from '../components/ExpenseForm'
@@ -64,6 +65,7 @@ export default function Dashboard({ user, onLogout }) {
   const [month, setMonth] = useState(thisMonth())
   const [data, setData] = useState(null) // { summary, expenses } for `month`
   const [version, setVersion] = useState(0) // bump to reload after a change
+  const [commitmentsVersion, setCommitmentsVersion] = useState(0) // bump when Judy saves or updates a commitment
   const [error, setError] = useState('')
 
   useEffect(() => {
@@ -97,6 +99,12 @@ export default function Dashboard({ user, onLogout }) {
     }
   }
 
+  // Errors are thrown back to the row's edit form, which shows them next to the fields.
+  async function updateExpense(expense, changes) {
+    await api(`/expenses/${expense.id}`, { method: 'PUT', body: changes })
+    reload()
+  }
+
   function budgetSaved(saved) {
     // First-time setup continues to a second step instead of landing on an empty dashboard.
     if (budget === null || settingUp) {
@@ -122,13 +130,30 @@ export default function Dashboard({ user, onLogout }) {
     setEditing(true)
   }
 
+  // The logo goes "home": the dashboard for this month, with any open budget edit closed.
+  // First-time setup isn't skipped, since there's no dashboard to show until it's done.
+  function goHome(event) {
+    event.preventDefault()
+    if (!settingUp) {
+      setEditing(false)
+      setMonth(thisMonth())
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+
   const showingCurrent = data?.month === month
 
   return (
     <div className="min-h-screen bg-violet-50">
       <header className="border-b border-violet-100 bg-white">
         <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-6 py-4">
-          <p className="text-lg font-extrabold tracking-tight text-violet-950">Judgmental Judy</p>
+          <a
+            href="/"
+            onClick={goHome}
+            className="rounded-lg text-lg font-extrabold tracking-tight text-violet-950 transition hover:text-violet-700"
+          >
+            Judgmental Judy
+          </a>
           <div className="flex items-center gap-4">
             <span className="hidden text-sm text-violet-700 sm:inline">{user.email}</span>
             <button
@@ -177,7 +202,7 @@ export default function Dashboard({ user, onLogout }) {
                 onClick={() => setEditing(true)}
                 className="h-10 rounded-xl border border-violet-200 bg-white px-4 text-sm font-bold text-violet-800 transition hover:bg-violet-100"
               >
-                Edit budget
+                Edit monthly budget
               </button>
             </div>
           )}
@@ -214,18 +239,16 @@ export default function Dashboard({ user, onLogout }) {
         {budget && !editing && !onboarding && data && (
           <div className={`flex flex-col gap-8 transition-opacity ${showingCurrent ? '' : 'opacity-60'}`}>
             <JudyCard month={month} version={version} />
-            <Commitments />
-            <SummaryCards summary={data.summary} />
+            <Commitments key={commitmentsVersion} />
+            <SummaryCards summary={data.summary} budget={budget} onEditBudget={() => setEditing(true)} />
             <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_22rem]">
               <div className="flex flex-col gap-6">
-                <ExpenseForm onSaved={reload} />
-                <ExpenseList expenses={data.expenses} onDelete={deleteExpense} />
+                <AddExpenseForm onAdded={reload} />
+                <ExpenseList expenses={data.expenses} onDelete={deleteExpense} onUpdate={updateExpense} />
               </div>
-              <div className="flex flex-col gap-6">
-                <CategoryChart byCategory={data.summary.by_category} spentCents={data.summary.spent_cents} />
-                <JudyChat month={month} />
-              </div>
+              <CategoryChart byCategory={data.summary.by_category} spentCents={data.summary.spent_cents} />
             </div>
+            <JudyChat month={month} onCommitmentsChanged={() => setCommitmentsVersion((v) => v + 1)} />
           </div>
         )}
       </main>

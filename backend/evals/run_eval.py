@@ -34,7 +34,7 @@ from pydantic import BaseModel
 BACKEND = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(BACKEND))
 
-# Always a throwaway SQLite file, never the shared Supabase database. Set before
+# Always a throwaway SQLite file, never the shared Neon database. Set before
 # load_dotenv (which never overrides) and before importing db (which reads these).
 os.environ["DATABASE_URL"] = ""
 os.environ["DATABASE_PATH"] = tempfile.mkstemp(suffix=".db")[1]

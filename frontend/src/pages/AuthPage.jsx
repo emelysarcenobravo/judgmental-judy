@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useId, useState } from 'react'
 import { api } from '../api'
 
 // Sample profiles from backend/judy/profiles/, one per judgment level, so visitors can
@@ -11,16 +11,37 @@ const DEMOS = [
   { profile: 'level5_intervention', label: 'Overdrawn Omar', level: 5 },
 ]
 
+const fieldClass =
+  'h-12 w-full rounded-xl border border-violet-200 bg-white px-4 text-base text-violet-950 outline-none transition placeholder:text-violet-300 focus:border-violet-500 focus:ring-4 focus:ring-violet-200'
+
 function Field({ label, ...props }) {
   return (
     <label className="flex flex-col gap-1.5 text-sm font-medium text-violet-950">
       {label}
-      <input
-        {...props}
-        required
-        className="h-12 rounded-xl border border-violet-200 bg-white px-4 text-base text-violet-950 outline-none transition placeholder:text-violet-300 focus:border-violet-500 focus:ring-4 focus:ring-violet-200"
-      />
+      <input {...props} required className={fieldClass} />
     </label>
+  )
+}
+
+// Password input with a Show/Hide button, so people can check what they typed.
+function PasswordField({ label, ...props }) {
+  const [visible, setVisible] = useState(false)
+  const id = useId()
+  return (
+    <div className="flex flex-col gap-1.5 text-sm font-medium text-violet-950">
+      <label htmlFor={id}>{label}</label>
+      <div className="relative">
+        <input {...props} id={id} type={visible ? 'text' : 'password'} required className={`${fieldClass} pr-20`} />
+        <button
+          type="button"
+          onClick={() => setVisible((v) => !v)}
+          aria-label={visible ? 'Hide password' : 'Show password'}
+          className="absolute right-2 top-1/2 -translate-y-1/2 rounded-lg px-3 py-1.5 text-sm font-bold text-violet-700 transition hover:bg-violet-50"
+        >
+          {visible ? 'Hide' : 'Show'}
+        </button>
+      </div>
+    </div>
   )
 }
 
@@ -100,9 +121,8 @@ export default function AuthPage({ onAuth }) {
             <Field label="Name" type="text" autoComplete="name" value={form.name} onChange={update('name')} />
           )}
           <Field label="Email" type="email" autoComplete="email" value={form.email} onChange={update('email')} />
-          <Field
+          <PasswordField
             label="Password"
-            type="password"
             autoComplete={isSignup ? 'new-password' : 'current-password'}
             minLength={isSignup ? 8 : undefined}
             value={form.password}

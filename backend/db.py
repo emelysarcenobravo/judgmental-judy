@@ -3,7 +3,7 @@ import sqlite3
 
 from flask import g
 
-# With DATABASE_URL (Supabase Postgres) the app uses Postgres; without it, a local
+# With DATABASE_URL (Neon Postgres) the app uses Postgres; without it, a local
 # SQLite file next to this file (*.db is gitignored).
 DATABASE_URL = os.getenv("DATABASE_URL")
 DB_PATH = os.getenv("DATABASE_PATH", os.path.join(os.path.dirname(__file__), "judy.db"))
@@ -14,7 +14,8 @@ CREATE TABLE IF NOT EXISTS users (
     name          TEXT NOT NULL,
     email         TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at    TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    last_login_at TEXT
 );
 
 CREATE TABLE IF NOT EXISTS budgets (
@@ -91,7 +92,8 @@ CREATE TABLE IF NOT EXISTS users (
     name          TEXT NOT NULL,
     email         TEXT NOT NULL UNIQUE,
     password_hash TEXT NOT NULL,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+    last_login_at TIMESTAMPTZ
 );
 
 CREATE TABLE IF NOT EXISTS budgets (
@@ -161,6 +163,9 @@ CREATE TABLE IF NOT EXISTS memory_reflections (
 );
 
 CREATE INDEX IF NOT EXISTS expenses_user_date ON expenses (user_id, spent_on);
+
+-- Added after launch, so existing databases need the column too. No-op once it exists.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
 """
 
 if DATABASE_URL:
@@ -196,13 +201,15 @@ class Database:
 
 def connect():
     if DATABASE_URL:
-        # prepare_threshold=None keeps this working through Supabase's connection pooler.
+        # prepare_threshold=None keeps this working through a connection pooler such as Neon's (PgBouncer).
         conn = psycopg.connect(DATABASE_URL, row_factory=dict_row, prepare_threshold=None)
         return Database(conn, postgres=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     # Cheap no-op once the tables exist; recreates them if judy.db is deleted while running.
     conn.executescript(SQLITE_SCHEMA)
+    if "last_login_at" not in {row["name"] for row in conn.execute("PRAGMA table_info(users)")}:
+        conn.execute("ALTER TABLE users ADD COLUMN last_login_at TEXT")
     return Database(conn, postgres=False)
 
 

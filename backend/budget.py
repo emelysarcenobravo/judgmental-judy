@@ -82,7 +82,7 @@ def save_budget():
     # Insert the budget, or update it if this user already has one.
     db.execute(
         "INSERT INTO budgets (user_id, income_cents) VALUES (?, ?) "
-        "ON CONFLICT (user_id) DO UPDATE SET income_cents = excluded.income_cents",
+        "ON CONFLICT (user_id) DO UPDATE SET income_cents = excluded.income_cents, updated_at = CURRENT_TIMESTAMP",
         (user_id, income),
     )
     # Replace the whole necessities list with the new one.
@@ -167,6 +167,27 @@ def add_expenses_batch():
     saved = [db.execute(INSERT_EXPENSE, (session["user_id"], *values)).fetchone() for values in checked]
     db.commit()
     return {"expenses": [public_expense(row) for row in saved]}, 201
+
+
+@budget.put("/expenses/<int:expense_id>")
+@login_required
+def update_expense(expense_id):
+    """Fix a saved expense's amount, category, note or date (same checks as adding one)."""
+    values, error = check_expense(request.get_json(silent=True) or {})
+    if error:
+        return {"error": error}, 400
+
+    db = get_db()
+    # user_id in the WHERE means nobody can edit someone else's expense.
+    row = db.execute(
+        "UPDATE expenses SET amount_cents = ?, category = ?, note = ?, spent_on = ? "
+        "WHERE id = ? AND user_id = ? RETURNING id, amount_cents, category, note, spent_on",
+        (*values, expense_id, session["user_id"]),
+    ).fetchone()
+    db.commit()
+    if row is None:
+        return {"error": "Expense not found"}, 404
+    return {"expense": public_expense(row)}
 
 
 @budget.delete("/expenses/<int:expense_id>")

@@ -8,8 +8,6 @@ Judy is a full-stack budgeting app with a Claude-powered agent at its core. She 
 
 **Try it:** open [judgmental-judy.vercel.app](https://judgmental-judy.vercel.app) and click one of the five demo accounts, from Comfortable Casey (judgment 1/5) to Overdrawn Omar (5/5), to watch Judy get louder as the money runs out. No sign-up needed.
 
-<!-- Add a short GIF of the demo here: it's the first thing recruiters look at. -->
-
 Built for CSC 603/803 — Generative AI at San Francisco State University. Currently in development.
 
 ## Features

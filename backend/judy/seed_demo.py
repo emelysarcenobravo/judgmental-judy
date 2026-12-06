@@ -10,7 +10,7 @@ Each profile in judy/profiles/ becomes a user:
 
 Visitors can also skip this and click "Try a demo" on the login page, which does the same
 thing for one profile. Safe to re-run: it only resets these demo users' data.
-Careful: if DATABASE_URL is set in backend/.env this writes to the SHARED Supabase database.
+Careful: if DATABASE_URL is set in backend/.env this writes to the SHARED Neon database.
 """
 
 from pathlib import Path
@@ -25,7 +25,7 @@ from judy.persona import list_profiles  # noqa: E402
 
 
 def main():
-    target = "the SHARED Supabase database (DATABASE_URL)" if DATABASE_URL else "your local SQLite file"
+    target = "the SHARED Neon database (DATABASE_URL)" if DATABASE_URL else "your local SQLite file"
     print(f"This will create or reset demo users in {target}.")
     if DATABASE_URL and input("Type yes to continue: ").strip().lower() != "yes":
         raise SystemExit("Cancelled.")

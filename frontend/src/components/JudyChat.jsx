@@ -6,13 +6,20 @@ const TOOL_LABELS = {
   get_month_summary: 'checked another month',
   list_expenses: 'looked through your purchases',
   find_repeat_purchases: 'spotted repeat purchases',
+  create_commitment: 'saved a commitment',
+  get_open_commitments: 'checked your commitments',
+  update_commitment_status: 'updated a commitment',
+  save_habit_memory: 'remembered a habit',
 }
+
+// Tools that change the "Your commitments" box, so the dashboard can refresh it.
+const COMMITMENT_TOOLS = ['create_commitment', 'update_commitment_status']
 
 const SUGGESTIONS = ['Roast my spending.', 'Did I spend more than last month?', 'Should I buy $120 headphones?']
 
 // Chat with Judy through POST /api/chat. The backend looks up the user's real data
 // itself, so only the conversation text and the month on screen are sent.
-export default function JudyChat({ month }) {
+export default function JudyChat({ month, onCommitmentsChanged }) {
   const [messages, setMessages] = useState([]) // [{ role, content, tools? }]
   const [input, setInput] = useState('')
   const [sending, setSending] = useState(false)
@@ -39,6 +46,7 @@ export default function JudyChat({ month }) {
       const recent = next.slice(-19).map(({ role, content }) => ({ role, content }))
       const data = await api('/chat', { method: 'POST', body: { messages: recent, month } })
       setMessages([...next, { role: 'assistant', content: data.reply, tools: data.tools_used }])
+      if (data.tools_used?.some((t) => COMMITMENT_TOOLS.includes(t))) onCommitmentsChanged?.()
     } catch (err) {
       setMessages(messages) // drop the unanswered message so turns keep alternating
       setInput(content)
@@ -51,6 +59,19 @@ export default function JudyChat({ month }) {
   return (
     <section className="flex flex-col gap-4 rounded-2xl bg-white p-6 shadow-sm shadow-violet-100">
       <h2 className="text-lg font-extrabold text-violet-950">Ask Judy</h2>
+
+      {/* Commitments are only created through chat, so tell people how to make one. */}
+      <p className="rounded-xl bg-violet-50 px-4 py-3 text-sm text-violet-800">
+        💡 After Judy roasts your spending, tell her what you&apos;ll change, like{' '}
+        <button
+          type="button"
+          onClick={() => setInput("I commit to skipping DoorDash this week.")}
+          className="font-bold text-violet-950 underline underline-offset-4 hover:text-violet-700"
+        >
+          &ldquo;I commit to skipping DoorDash this week.&rdquo;
+        </button>{' '}
+        She&apos;ll add it to Your commitments so you can mark it completed later.
+      </p>
 
       <div ref={listRef} className="flex max-h-96 flex-col gap-3 overflow-y-auto" aria-live="polite">
         {messages.length === 0 && (

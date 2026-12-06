@@ -52,7 +52,7 @@ export default function BudgetForm({ budget, onSaved, onCancel }) {
     <form onSubmit={save} className="flex flex-col gap-6 rounded-3xl bg-white p-6 shadow-sm shadow-violet-100 sm:p-8">
       <div className="flex flex-col gap-1">
         <h2 className="text-2xl font-extrabold tracking-tight text-violet-950">
-          {budget ? 'Edit your budget' : 'First, the basics'}
+          {budget ? 'Edit your monthly budget' : 'First, the basics'}
         </h2>
         <p className="text-violet-700">
           Judy needs to know what comes in and what has to go out before she can judge the rest.

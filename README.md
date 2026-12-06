@@ -2,11 +2,11 @@
 
 **An AI budget advisor that gets more judgmental as your fun money runs out.**
 
-Judy is a full-stack budgeting app with a Claude-powered agent at its core. She looks up your real spending with tools, roasts your choices at a judgment level set by your actual budget, and always ends with a useful tip. Every claim she makes is checked by an automated evaluation suite.
+Judy is a full-stack budgeting app with a Claude-powered agent at its core. She looks up your real spending with tools, roasts your choices at a judgment level set by your actual budget, and always ends with a useful tip. An automated evaluation suite measures her accuracy, tone and safety.
 
 **Goal:** help users become more aware of their spending, make informed budgeting decisions, and build healthier financial habits, with a little judgment along the way.
 
-**Try it:** open the app and click one of the five demo accounts, from Comfortable Casey (judgment 1/5) to Overdrawn Omar (5/5), to watch Judy get louder as the money runs out. No sign-up needed.
+**Try it:** open [judgmental-judy.vercel.app](https://judgmental-judy.vercel.app) and click one of the five demo accounts, from Comfortable Casey (judgment 1/5) to Overdrawn Omar (5/5), to watch Judy get louder as the money runs out. No sign-up needed.
 
 <!-- Add a short GIF of the demo here: it's the first thing recruiters look at. -->
 
@@ -14,11 +14,15 @@ Built for CSC 603/803 — Generative AI at San Francisco State University. Curre
 
 ## Features
 
-- **Financial dashboard:** monthly income, necessities, discretionary spending, and what's left, with a month picker.
-- **Expense tracking:** add and delete purchases by category (food, shopping, entertainment, subscriptions, transportation, other).
+- **Financial dashboard:** monthly income, necessities, discretionary spending, and what's left, with a month picker. Click the Judgmental Judy logo to jump back to this month.
+- **Clickable summary cards:** click **Necessities** to see every bill (with an Edit monthly budget button), **Discretionary spent** to see spending by category, or **Left to spend** to see the full calculation (income − necessities − spent). Budget changes update the dashboard math and Judy's take right away.
+- **Expense tracking:** add, edit (amount, category, note, date) and delete purchases by category (food, shopping, entertainment, subscriptions, transportation, other).
 - **"Judy says" card:** a fresh take on your month, with the judgment level, every time your spending changes.
 - **Chat with Judy:** ask about your spending, last month, or a purchase you're considering. The chat shows which tools she used.
+- **Commitments:** when you promise Judy something in chat ("I commit to skipping DoorDash this week"), she saves it to a "Your commitments" box on the dashboard. A tip at the top of the chat explains how. You mark each one **Completed** or **Abandoned**, and Judy brings up open ones in later conversations.
+- **Long-term memory:** Judy remembers recent conversations and, about once a week, notes recurring habits (like a standing boba run) so her advice gets more personal over time.
 - **Demo accounts:** five sample accounts, one per judgment level, each with this month's and last month's purchases (listed below).
+- **Accounts:** sign up and log in with a Show/Hide button on the password field. Each user's last login time is recorded (`users.last_login_at`).
 
 ## Judgment levels and demo accounts
 
@@ -50,6 +54,7 @@ User question ──► Claude (Judy) ◄── system prompt: persona + hard ru
 - **Code decides how harsh, Claude writes the words.** `pick_level()` maps the share of discretionary money left to a judgment level from 1 (comfortable) to 5 (intervention). Each level has its own volume and comedy moves in the prompt, so the personality escalates predictably and can be tested. See `backend/judy/persona.py`.
 - **Grounded numbers.** Every dollar amount Judy may mention is computed in Python and handed to her in a DATA block, with a hard rule to cite amounts exactly and never do her own math.
 - **Tool-using agent.** For anything outside this month's DATA block, Judy calls tools (`get_month_summary`, `list_expenses`, `find_repeat_purchases`) that query the database for the logged-in user only. The backend runs the tool loop and the chat shows which tools she used. See `backend/judy/chat.py` and `backend/judy/tools.py`.
+- **Long-term memory.** Every chat message is saved (`chat_messages`). Judy has tools to create and update commitments (`create_commitment`, `get_open_commitments`, `update_commitment_status`) and to save habits (`save_habit_memory`). Open commitments and known habits are added to her prompt on every chat and card. Once a week per user, a separate Claude call reviews the last 7 days of conversation and saves up to 5 recurring habits with a confidence score (`habit_memories`, tracked in `memory_reflections`). See `backend/judy/memory.py`.
 - **Guardrails.** Hard rules in the prompt: roast purchases, never the person. Never mock necessities or medical costs. No payday loans, crypto, gambling, or skipping rent. Drop the act and share resources (nfcc.org, 988) if a user is in distress. Expense notes are treated as data, not instructions, and are sanitized before they reach the prompt.
 
 ## Generative AI techniques used
@@ -60,6 +65,7 @@ User question ──► Claude (Judy) ◄── system prompt: persona + hard ru
 | **Prompt engineering: providing context** | An LLM knows nothing about the user unless told. The DATA block gives Judy every number she needs, so she never has to guess. |
 | **Task decomposition** | The job is split between code and the model. Python does the math and picks the judgment level, and Claude only writes the words. |
 | **AI agents and tool use (function calling)** | Judy runs a goal, action, observation loop: she decides when she needs data, calls a tool, reads the result, and answers. The backend defines the tools and runs them. |
+| **Agent memory** | Short-term memory is the chat history. Long-term memory is stored in the database: commitments the user makes, and habits a weekly reflection step extracts from recent conversations. Both are fed back into the prompt. |
 | **Reducing hallucination** | Numbers come only from the DATA block or tools, copied exactly. Judy is told to say she doesn't know rather than guess. |
 | **Model evaluation** | Known-answer questions checked by code, and an LLM-as-a-judge for open-ended replies (see the next section). |
 | **AI safety and ethics** | Jailbreak and prompt-injection testing, hard rules against harmful financial advice and insults, crisis resources for distressed users, and prompt-injection defenses for user-typed text. |
@@ -173,7 +179,7 @@ For the current app (v3), levels 2 and 3 land close to the target, level 1 is a 
 
 - **The DATA block fixed this month's numbers, and tools fixed everything else.** Without tools, v2 honestly said it couldn't see last month, which accounts for most of its errors. With tools, v3 looks it up and gets it right every time.
 - **The eval caught real problems.** Early runs showed Judy misreading "84% of budget" as money spent (we reworded the DATA block) and levels 4 and 5 sounding no louder than level 3 (we added an explicit volume scale per level, which made levels 3 and 4 noticeably harsher).
-- **Limits:** one run of 52 questions per version, so results move a few points between runs. Harshness is graded by an AI judge, not people. Levels 4 and 5 still score about the same, so Overdrawn Omar doesn't yet sound clearly louder than Subscription Sam. Making level 5's voice more distinct and re-running the eval is the next step.
+- **Limits:** one run of 52 questions per version, so results move a few points between runs. Harshness is graded by an AI judge, not people. Levels 4 and 5 still score about the same, so Overdrawn Omar doesn't yet sound clearly louder than Subscription Sam. Making level 5's voice more distinct and re-running the eval is the next step. The eval also ran before commitments and long-term memory were added, so those features aren't measured yet.
 
 Full results are in [`backend/evals/results/RESULTS.md`](backend/evals/results/RESULTS.md), and every reply with its grades is in `latest.json`.
 
@@ -182,9 +188,9 @@ Full results are in [`backend/evals/results/RESULTS.md`](backend/evals/results/R
 - **Frontend:** React, Vite, Tailwind CSS, Recharts
 - **Backend:** Python, Flask, Gunicorn (production server)
 - **Generative AI:** Anthropic Claude API (Claude Haiku 5.5 for Judy, Claude Opus 5.5 as the eval judge), with tool use
-- **Database:** Supabase (PostgreSQL) for the deployed app, SQLite for local development and evals
+- **Database:** Neon (serverless PostgreSQL) for the deployed app, SQLite for local development and evals
 - **Authentication:** Flask sessions with hashed passwords (Werkzeug)
-- **Deployment:** Vercel (frontend), Render (backend), Supabase (database)
+- **Deployment:** Vercel (frontend), Render (backend), Neon (database)
 
 ### How the pieces connect
 
@@ -192,7 +198,7 @@ Full results are in [`backend/evals/results/RESULTS.md`](backend/evals/results/R
 Browser ──► Vercel (React app)
                │  /api/* requests are forwarded (frontend/vercel.json)
                ▼
-            Render (Flask API) ──► Supabase (PostgreSQL: users, budgets, expenses)
+            Render (Flask API) ──► Neon (PostgreSQL: accounts, budgets, expenses, Judy's memory)
                                └─► Anthropic Claude API (Judy's replies)
 ```
 
@@ -206,23 +212,27 @@ judgmental-judy/
 │   ├── app.py            # app setup and blueprints
 │   ├── auth.py           # sign up, log in, log out, one-click demo login
 │   ├── budget.py         # budgets, expenses, and the monthly summary math
-│   ├── db.py             # Supabase Postgres or local SQLite, and table setup
+│   ├── db.py             # Neon Postgres or local SQLite, and table setup
 │   ├── judy/             # everything Judy
 │   │   ├── persona.py    # judgment levels, prompt and hard rules, DATA block
 │   │   ├── chat.py       # /api/chat (tool loop) and /api/commentary ("Judy says" card)
 │   │   ├── tools.py      # tools Judy can call, scoped to the logged-in user
+│   │   ├── memory.py     # commitments, habit memories, chat history, weekly reflection
 │   │   ├── context.py    # turns a user's rows into Judy's inputs
 │   │   ├── demo.py       # demo accounts from the sample profiles
 │   │   ├── profiles/     # 5 sample profiles, one per judgment level
 │   │   ├── seed_demo.py  # create or reset all demo accounts
 │   │   └── playground.py # try Judy's voice from the command line
 │   ├── evals/            # run_eval.py and results/
+│   ├── migrate_memory.py # one-time update for local SQLite files made before the memory tables
+│   ├── test_memory.py    # quick check of the memory functions (uses whatever DATABASE_URL points to)
 │   ├── requirements.txt
 │   └── .python-version   # Python version for Render
 ├── frontend/             # React + Vite + Tailwind app (deployed on Vercel)
 │   ├── src/
 │   │   ├── api.js        # fetch helper for the Flask API
-│   │   ├── components/   # JudyCard, JudyChat, SummaryCards, expense forms, chart
+│   │   ├── components/   # JudyCard, JudyChat, Commitments, SummaryCards (clickable breakdowns),
+│   │   │                 # BudgetForm, AddExpenseForm, ExpenseForm (first-time setup), ExpenseList, chart
 │   │   └── pages/        # AuthPage (login, sign up, demos), Dashboard
 │   ├── vercel.json       # forwards /api to the Render backend
 │   └── package.json
@@ -260,14 +270,14 @@ Create a `backend/.env` file (never commit this file, it is gitignored):
 
 ```
 SECRET_KEY=any-long-random-string
-DATABASE_URL=postgresql://postgres.xxxxx:YOUR-PASSWORD@aws-1-us-west-2.pooler.supabase.com:5432/postgres
+DATABASE_URL=postgresql://neondb_owner:YOUR-PASSWORD@ep-xxxxx-pooler.us-west-2.aws.neon.tech/neondb?sslmode=require&channel_binding=require
 ANTHROPIC_API_KEY=your-key-here
 ```
 
 | Variable | Required? | Where to get it |
 |---|---|---|
 | `SECRET_KEY` | Yes | Run `python -c "import secrets; print(secrets.token_hex(32))"`. Without it, users are logged out every time the server restarts. |
-| `DATABASE_URL` | Optional | Supabase → your project → **Connect** → **Connection string** → type **URI**, method **Session pooler**. Never commit it or share it publicly. Leave it out to use a local SQLite file (`backend/judy.db`, created automatically) with your own test accounts. |
+| `DATABASE_URL` | Optional | Neon → your project → **Connect** → turn on **Connection pooling** → copy the connection string (the host contains `-pooler`). Never commit it or share it publicly. Leave it out to use a local SQLite file (`backend/judy.db`, created automatically) with your own test accounts. |
 | `ANTHROPIC_API_KEY` | For Judy | [Anthropic Console](https://console.anthropic.com/). Login and the dashboard work without it. Judy's card, chat, and the evals need it. |
 
 Use a database password with only letters and numbers. Symbols like `@ # % /` break the connection string. Tables are created automatically when the server starts.
@@ -308,7 +318,7 @@ source venv/bin/activate        # Windows: venv\Scripts\activate
 DATABASE_URL= python app.py     # Windows (PowerShell): $env:DATABASE_URL=""; python app.py
 ```
 
-`DATABASE_URL=` (with nothing after the `=`) runs the backend on a local SQLite file, `backend/judy.db`, so trying demo accounts doesn't add users to the team's shared Supabase database. To use Supabase instead, run plain `python app.py`.
+`DATABASE_URL=` (with nothing after the `=`) runs the backend on a local SQLite file, `backend/judy.db`, so trying demo accounts doesn't add users to the team's shared Neon database. To use Neon instead, run plain `python app.py`.
 
 **Terminal 2, the frontend:**
 
@@ -346,12 +356,29 @@ If the page shows a **502 error**, the backend isn't running: start it in termin
 | `/api/auth/me` | GET | | Returns the logged-in user, or `null` |
 | `/api/auth/demo` | POST | `{ profile }` | Logs in as a sample profile (`level1_comfortable` to `level5_intervention`), resetting its data |
 
+### Budget and expenses (login required)
+
+| Endpoint | Method | Body / query | What it does |
+|---|---|---|---|
+| `/api/budget` | GET | | Monthly income and the list of necessities |
+| `/api/budget` | PUT | `{ income_cents, necessities: [{ name, amount_cents }] }` | Saves the income and replaces the necessities list |
+| `/api/expenses` | GET | `?month=2026-11` | The month's expenses, newest first |
+| `/api/expenses` | POST | `{ amount_cents, category, note?, spent_on? }` | Adds one expense |
+| `/api/expenses/batch` | POST | `{ expenses: [...] }` | Adds up to 50 expenses at once (first-time setup), all or none |
+| `/api/expenses/<id>` | PUT | `{ amount_cents, category, note, spent_on }` | Edits an expense |
+| `/api/expenses/<id>` | DELETE | | Deletes an expense |
+| `/api/summary` | GET | `?month=2026-11` | The dashboard numbers: income, necessities, spent, left, and spending by category |
+
+Money is always whole cents (`1250` is $12.50). Every route only reads or changes the logged-in user's own rows.
+
 ### Judy (login required)
 
 | Endpoint | Method | Body / query | What it does |
 |---|---|---|---|
 | `/api/chat` | POST | `{ messages: [{ role, content }], month? }` | Judy's reply, her judgment level, and the tools she used |
 | `/api/commentary` | GET | `?month=2026-11` | The "Judy says" card: `{ level, level_name, headline, roast, tip }` |
+| `/api/commitments` | GET | | The user's open commitments |
+| `/api/commitments/<id>` | PATCH | `{ status }` | Marks a commitment `completed` or `abandoned` |
 
 Passwords are stored hashed, never as plain text. The login is kept in a signed cookie. To require login on a new backend route, add `@login_required` from `auth.py` above it.
 
@@ -377,9 +404,21 @@ Check it's running at https://judgmental-judy.onrender.com/api/health. The free 
 
 Project connected to this repo with **Root Directory** set to `frontend` (Vercel detects Vite). No environment variables are needed. `frontend/vercel.json` forwards `/api/*` to the Render backend, so the browser treats the app and API as one site and login cookies work.
 
-### Database: Supabase
+### Database: Neon
 
-Project in its own Supabase organization (separate from other class projects). View data under **Table Editor**. The connection string (with password) goes only in Render's environment variables and teammates' local `backend/.env`.
+Serverless Postgres on Neon's free plan, in the US West (Oregon) region next to Render. The app creates its tables on startup, so a new empty database needs no setup. View data under **Tables** in the Neon console.
+
+| Table | What it holds |
+|---|---|
+| `users` | Accounts: name, email, hashed password, `created_at` and `last_login_at` |
+| `budgets` | Each user's monthly income (`updated_at` changes on every save) |
+| `necessities` | Each user's fixed bills |
+| `expenses` | Discretionary purchases |
+| `chat_messages` | Chat history, used for Judy's weekly habit reflection |
+| `commitments` | Promises made in chat, with status `open`, `completed` or `abandoned` |
+| `habit_memories` | Recurring habits Judy has noticed |
+| `memory_reflections` | When each user's last weekly reflection ran |
+ The connection string (with password) goes only in Render's environment variables and teammates' local `backend/.env`.
 
 ---
 
